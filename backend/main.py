@@ -70,30 +70,13 @@ from routers import (
     advanced_analysis,
     token_status,
     system_health,
-    pivot_indicators,
-    diagnostics,
-    market_outlook,
-    vix,
     user_analytics,
     app_access,
-    trade_status,
 )
-from routers.compass import http_router as compass_http, ws_router as compass_ws
-from routers.global_indices import http_router as global_indices_http, ws_router as global_indices_ws
-from routers.liquidity import http_router as liq_http, ws_router as liq_ws
-from routers.ict import http_router as ict_http, ws_router as ict_ws
-from routers.candle_intelligence import http_router as candle_intel_http, ws_router as candle_intel_ws
 from routers.chart_intelligence import http_router as chart_intel_http, ws_router as chart_intel_ws
 from routers.order_flow import http_router as order_flow_http, ws_router as order_flow_ws
-from routers.global_news import http_router as global_news_http, ws_router as global_news_ws
 from routers.quantumedge import router as quantumedge_http
-from routers import smart_money
-from routers.volume_pulse import router as volume_pulse_http, ws_router as volume_pulse_ws
-from routers.ict_bias import router as ict_bias_http, ws_router as ict_bias_ws
-from routers.market_compass import router as market_compass_http, ws_router as market_compass_ws
-from routers.trading_intelligence import http_router as tie_http, ws_router as tie_ws
 from routers.fii_dii import router as fii_dii_router, ws_router as fii_dii_ws
-from routers.smc import http_router as smc_http, ws_router as smc_ws
 
 # Windows console fix already applied in config/__init__.py
 
@@ -151,11 +134,7 @@ async def lifespan(app: FastAPI):
     await cache.connect()
     print("✅ Cache ready")
 
-    from routers import diagnostics as diagnostics_module
-    diagnostics_module.set_cache_instance(cache)
-
     market_feed = MarketFeedService(cache, manager)
-    diagnostics_module.set_market_feed_instance(market_feed)
 
     # Token watcher (file system monitor — instant)
     token_observer = start_token_watcher(market_feed, unified_auth)
@@ -213,62 +192,6 @@ async def lifespan(app: FastAPI):
             except Exception:
                 pass
 
-        async def start_oi_broadcaster():
-            try:
-                from services.oi_momentum_broadcaster import start_oi_momentum_broadcaster
-                await start_oi_momentum_broadcaster()
-                print("📊 OI Momentum: ON")
-            except Exception as exc:
-                logger.error("OI Momentum broadcaster failed to start: %s", exc, exc_info=True)
-
-        async def start_compass():
-            try:
-                from services.compass_service import get_compass_service
-                await get_compass_service().start()
-                print("🧭 Compass: ON")
-            except Exception as exc:
-                logger.error("Compass service failed to start: %s", exc, exc_info=True)
-
-        async def start_liquidity():
-            try:
-                from services.liquidity_service import get_liquidity_service
-                await get_liquidity_service().start()
-                print("⚡ Liquidity: ON")
-            except Exception as exc:
-                logger.error("Liquidity service failed to start: %s", exc, exc_info=True)
-
-        async def start_smc():
-            try:
-                from services.smc_service import get_smc_service
-                await get_smc_service().start()
-                print("🏛️ SMC Structure: ON")
-            except Exception as exc:
-                logger.error("SMC Structure service failed to start: %s", exc, exc_info=True)
-
-        async def start_ict():
-            try:
-                from services.ict_engine import get_ict_service
-                await get_ict_service().start()
-                print("🏦 ICT: ON")
-            except Exception as exc:
-                logger.error("ICT engine failed to start: %s", exc, exc_info=True)
-
-        async def start_candle_intelligence():
-            try:
-                from services.candle_intelligence_engine import get_candle_intelligence_service
-                await get_candle_intelligence_service().start()
-                print("🕯️ Candle Intelligence: ON")
-            except Exception as exc:
-                logger.error("Candle Intelligence service failed to start: %s", exc, exc_info=True)
-
-        async def start_market_regime():
-            try:
-                from services.market_regime_service import get_market_regime_service
-                await get_market_regime_service().start()
-                print("📊 Market Regime: ON")
-            except Exception as exc:
-                logger.error("Market Regime service failed to start: %s", exc, exc_info=True)
-
         async def start_chart_intelligence():
             try:
                 from services.chart_intelligence_service import get_chart_intelligence_service
@@ -277,29 +200,18 @@ async def lifespan(app: FastAPI):
             except Exception as exc:
                 logger.error("Chart Intelligence service failed to start: %s", exc, exc_info=True)
 
-        async def start_global_indices():
-            try:
-                from services.global_indices_service import get_global_indices_service
-                await get_global_indices_service().start()
-                print("🌍 Global Indices: ON")
-            except Exception as exc:
-                logger.error("Global indices service failed to start: %s", exc, exc_info=True)
-
-        async def start_global_news():
-            try:
-                from services.global_news_service import get_global_news_service
-                await get_global_news_service().start()
-                print("📰 Global News: ON")
-            except Exception as exc:
-                logger.error("Global news service failed to start: %s", exc, exc_info=True)
-
-        async def start_aqte_confirmation():
+        async def start_algorithm_context():
             try:
                 from services.aqte_confirmation_service import get_aqte_confirmation_service
+                from services.global_indices_service import get_global_indices_service
+                from services.smc_service import get_smc_service
+
                 asyncio.create_task(get_aqte_confirmation_service().start())
-                print("AQTE strategy confirmation: ON")
+                await get_smc_service().start()
+                await get_global_indices_service().start()
+                print("🧠 Algorithm context: ON")
             except Exception as exc:
-                logger.error("AQTE strategy confirmation failed to start: %s", exc, exc_info=True)
+                logger.error("Algorithm context services failed to start: %s", exc, exc_info=True)
 
         async def refresh_futures_tokens():
             # Self-heal monthly futures token rotation in .env (fallback source
@@ -327,34 +239,16 @@ async def lifespan(app: FastAPI):
 
             await asyncio.gather(
                 restore_candles(),
-                start_oi_broadcaster(),
-                start_compass(),
-                start_liquidity(),
-                start_smc(),
-                start_ict(),
-                start_candle_intelligence(),
-                start_market_regime(),
+                start_algorithm_context(),
                 start_chart_intelligence(),
-                start_global_indices(),
-                start_global_news(),
-                start_aqte_confirmation(),
                 refresh_futures_tokens(),
             )
         else:
             await asyncio.gather(
                 start_scheduler(),
                 restore_candles(),
-                start_oi_broadcaster(),
-                start_compass(),
-                start_liquidity(),
-                start_smc(),
-                start_ict(),
-                start_candle_intelligence(),
-                start_market_regime(),
+                start_algorithm_context(),
                 start_chart_intelligence(),
-                start_global_indices(),
-                start_global_news(),
-                start_aqte_confirmation(),
                 refresh_futures_tokens(),
             )
         print("🚀 All services READY")
@@ -383,56 +277,6 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"⚠️  Candle backup on shutdown failed: {e}")
     
-    # Stop OI Momentum Broadcaster
-    try:
-        from services.oi_momentum_broadcaster import stop_oi_momentum_broadcaster
-        await stop_oi_momentum_broadcaster()
-    except Exception:
-        pass
-
-    # Stop Compass Service
-    try:
-        from services.compass_service import get_compass_service
-        await get_compass_service().stop()
-    except Exception:
-        pass
-
-    # Stop Liquidity Service
-    try:
-        from services.liquidity_service import get_liquidity_service
-        await get_liquidity_service().stop()
-    except Exception:
-        pass
-
-    # Stop SMC Structure Service
-    try:
-        from services.smc_service import get_smc_service
-        await get_smc_service().stop()
-    except Exception:
-        pass
-
-    # Stop ICT Service
-    try:
-        from services.ict_engine import get_ict_service
-        await get_ict_service().stop()
-    except Exception:
-        pass
-
-    # Stop Candle Intelligence Engine
-    try:
-        from services.candle_intelligence_engine import get_candle_intelligence_service
-        await get_candle_intelligence_service().stop()
-    except Exception:
-        pass
-
-    # Stop Market Regime Service
-    try:
-        from services.market_regime_service import get_market_regime_service
-        await get_market_regime_service().stop()
-    except Exception:
-        pass
-
-    # Stop Strike Intelligence Service
     # Stop Chart Intelligence Service
     try:
         from services.chart_intelligence_service import get_chart_intelligence_service
@@ -440,20 +284,17 @@ async def lifespan(app: FastAPI):
     except Exception:
         pass
 
-    # Stop Global Indices Service
     try:
+        from services.aqte_confirmation_service import get_aqte_confirmation_service
         from services.global_indices_service import get_global_indices_service
-        await get_global_indices_service().stop()
+        from services.smc_service import get_smc_service
 
-        # Stop Global News Service
-        try:
-            from services.global_news_service import get_global_news_service
-            await get_global_news_service().stop()
-        except Exception:
-            pass
+        await get_aqte_confirmation_service().stop()
+        await get_smc_service().stop()
+        await get_global_indices_service().stop()
     except Exception:
-        pass
-    
+        logger.exception("Algorithm context shutdown failed")
+
     # Stop unified auth monitor
     from services.unified_auth_service import unified_auth
     await unified_auth.stop_auto_refresh_monitor()
@@ -596,7 +437,6 @@ async def global_exception_handler(request: Request, exc: Exception):
 # Routers
 app.include_router(health.router, tags=["Health"])
 app.include_router(system_health.router, prefix="/api/system", tags=["System Health"])
-app.include_router(diagnostics.router, tags=["Diagnostics"])
 app.include_router(token_status.router, tags=["Token Status"])
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(user_analytics.router, prefix="/api/analytics", tags=["User Analytics"])
@@ -607,37 +447,6 @@ app.include_router(market.router, prefix="/ws", tags=["Market Data"])
 
 app.include_router(analysis.router, tags=["Analysis"])
 app.include_router(advanced_analysis.router, tags=["Advanced Technical Analysis"])
-app.include_router(pivot_indicators.router, tags=["Pivot Indicators"])
-app.include_router(market_outlook.router, tags=["Market Outlook"])
-app.include_router(vix.router, tags=["India VIX"])
-app.include_router(trade_status.router, tags=["Trade Status"])
-
-# 🧭 Institutional Market Compass
-app.include_router(compass_ws,   prefix="/ws",  tags=["Compass"])
-app.include_router(compass_http, prefix="/api", tags=["Compass"])
-
-# 🌍 Global Indices Adapter Layer
-app.include_router(global_indices_ws,   prefix="/ws",  tags=["Global Indices"])
-app.include_router(global_indices_http, prefix="/api", tags=["Global Indices"])
-
-# 🏛️ Smart Money Order Logic (NEW)
-app.include_router(smart_money.router, prefix="/ws", tags=["Smart Money Order Logic"])
-
-# ⚡ Pure Liquidity Intelligence
-app.include_router(liq_ws,   prefix="/ws",  tags=["Liquidity"])
-app.include_router(liq_http, prefix="/api", tags=["Liquidity"])
-
-# 🏛️ Advanced SMC & Market Structure
-app.include_router(smc_ws,   prefix="/ws",  tags=["SMC Structure"])
-app.include_router(smc_http, prefix="/api", tags=["SMC Structure"])
-
-# 🏦 ICT Smart Money Intelligence
-app.include_router(ict_ws,   prefix="/ws",  tags=["ICT"])
-app.include_router(ict_http, prefix="/api", tags=["ICT"])
-
-# 🕯️ Candle Intelligence Engine
-app.include_router(candle_intel_ws,   prefix="/ws",  tags=["Candle Intelligence"])
-app.include_router(candle_intel_http, prefix="/api", tags=["Candle Intelligence"])
 
 # 📈 Chart Intelligence
 app.include_router(chart_intel_ws,   prefix="/ws",  tags=["Chart Intelligence"])
@@ -645,22 +454,6 @@ app.include_router(chart_intel_http, prefix="/api", tags=["Chart Intelligence"])
 app.include_router(order_flow_ws,   prefix="/ws",  tags=["Order Flow"])
 app.include_router(order_flow_http, prefix="/api", tags=["Order Flow"])
 
-# 📰 Global Impact Radar
-app.include_router(global_news_ws,   prefix="/ws",  tags=["Global Impact Radar"])
-app.include_router(global_news_http, prefix="/api", tags=["Global Impact Radar"])
-
-# 📊 Volume Pulse - Candle Volume Analysis (NEW)
-app.include_router(volume_pulse_ws,   prefix="/ws",  tags=["Volume Pulse"])
-app.include_router(volume_pulse_http, prefix="/api", tags=["Volume Pulse"])
-# 🎯 ICT Bias - Institutional Bias & Smart Money Analysis (NEW)
-app.include_router(ict_bias_ws,   prefix="/ws",  tags=["ICT Bias"])
-app.include_router(ict_bias_http, prefix="/api", tags=["ICT Bias"])
-# 🧭 Market Compass - Multi-Market Correlation & Global Impact Analysis (NEW)
-app.include_router(market_compass_ws,   prefix="/ws",  tags=["Market Compass"])
-app.include_router(market_compass_http, prefix="/api", tags=["Market Compass"])
-# ⚡ Trading Intelligence Engine — NumPy + LightGBM + PyTorch LSTM + TensorFlow
-app.include_router(tie_ws,   prefix="/ws",  tags=["Trading Intelligence"])
-app.include_router(tie_http, prefix="/api", tags=["Trading Intelligence"])
 # 💸 FII / DII real flow (NSE-sourced)
 app.include_router(fii_dii_ws, prefix="/ws", tags=["FII / DII"])
 app.include_router(fii_dii_router, prefix="/api", tags=["FII / DII"])

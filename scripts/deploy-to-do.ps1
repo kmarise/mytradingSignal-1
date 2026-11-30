@@ -14,9 +14,9 @@ $RemoteArchive = "/tmp/mydailytradingsignals-deploy.tgz"
 $Excludes = @(
     ".git", ".venv", "venv", "node_modules", ".next", ".next-*", "__pycache__",
     ".pytest_cache", ".ruff_cache", "*.log", ".env", ".env.*", "archive/env_backups",
-    "backend/access_token.txt", "backend/data", "backend/logs", "openingedge/data"
+    "backend/access_token.txt", "backend/data", "backend/logs"
 )
-$ServerOnlyEntry = '(^|/)(\.env(\.[^/]*)?|access_token\.txt)/?$|(^|/)openingedge/data(/|$)'
+$ServerOnlyEntry = '(^|/)(\.env(\.[^/]*)?|access_token\.txt)/?$'
 
 Write-Host "Deploying to Digital Ocean: $DropletIP" -ForegroundColor Cyan
 
@@ -52,10 +52,24 @@ Write-Host "Setting up on droplet..." -ForegroundColor Yellow
 $setupCommands = @'
 set -eu
 archive=/tmp/mydailytradingsignals-deploy.tgz
-trap 'rm -f "$archive"' EXIT
-mkdir -p "$HOME/MyDailyTradingSignals"
-tar -xzf "$archive" --no-same-owner --warning=no-unknown-keyword -C "$HOME/MyDailyTradingSignals"
-cd "$HOME/MyDailyTradingSignals"
+deploy_dir="$HOME/MyDailyTradingSignals"
+stage_dir="$(mktemp -d "$HOME/.mydailytradesignals-stage.XXXXXX")"
+backup_dir="$HOME/.mydailytradesignals-backup.$$"
+trap 'rm -f "$archive"; [ ! -d "$stage_dir" ] || rm -rf "$stage_dir"' EXIT
+tar -xzf "$archive" --no-same-owner --warning=no-unknown-keyword -C "$stage_dir"
+
+# Carry forward only server-owned runtime state. The old source tree is replaced,
+# so files removed from this repository are removed from production too.
+if [ -d "$deploy_dir/backend" ]; then
+    for runtime_path in .env access_token.txt; do
+        if [ -e "$deploy_dir/backend/$runtime_path" ]; then
+            mkdir -p "$stage_dir/backend"
+            cp -a "$deploy_dir/backend/$runtime_path" "$stage_dir/backend/$runtime_path"
+        fi
+    done
+fi
+
+cd "$stage_dir"
 sed -i 's/\r$//' scripts/ensure-docker-compose.sh scripts/check-production-env.sh
 
 # Production settings live only on the server; stop before any container changes.
@@ -76,8 +90,32 @@ fi
 # Check Compose independently, including hosts that already have Docker.
 source scripts/ensure-docker-compose.sh
 "${COMPOSE[@]}" -f docker-compose.prod.yml config --quiet
+
+cd "$HOME"
+if [ -e "$backup_dir" ]; then
+    echo "A previous deployment backup blocks cleanup: $backup_dir" >&2
+    exit 1
+fi
+if [ -d "$deploy_dir" ]; then
+    mv "$deploy_dir" "$backup_dir"
+fi
+mv "$stage_dir" "$deploy_dir"
+cd "$deploy_dir"
+
+# Move large runtime directories only after validation; they stay on the same
+# filesystem, so cleanup does not require duplicate copies of market data.
+if [ -d "$backup_dir/backend/data" ]; then
+    mv "$backup_dir/backend/data" "$deploy_dir/backend/data"
+fi
+if [ -d "$backup_dir/backend/logs" ]; then
+    mv "$backup_dir/backend/logs" "$deploy_dir/backend/logs"
+fi
+
 "${COMPOSE[@]}" -f docker-compose.prod.yml up -d --build
 "${COMPOSE[@]}" -f docker-compose.prod.yml ps
+docker image prune -f
+docker builder prune -f
+rm -rf "$backup_dir"
 '@
 
 ($setupCommands -replace "`r`n", "`n") | ssh "${DropletUser}@${DropletIP}" "tr -d '\r' | bash -se"

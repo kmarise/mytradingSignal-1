@@ -13,7 +13,6 @@ import { API_CONFIG } from '@/lib/api-config';
 import { getOrCreateVisitorId } from '@/lib/visitor-id';
 
 // Dynamic imports for components that use live data - prevents SSR issues
-const OpeningEdgeSection = dynamic(() => import('@/components/OpeningEdgeSection'), { ssr: false });
 const SectionTitle = dynamic(() => import('@/components/SectionTitle'), { ssr: false });
 
 const CRTBTSTCard = dynamic<{ symbol: string; name: string; data?: unknown }>(() => import('@/components/CRTBTSTCard'), {
@@ -256,9 +255,6 @@ export default function Home() {
         <div className="mx-auto flex w-full max-w-[1820px] flex-col">
         <div style={{ order: -20 }} className="min-w-0 w-full max-w-full">
           <LiquidityHunterProSection marketData={marketData} isConnected={isConnected} />
-        </div>
-        <div style={{ order: -14 }} className="min-w-0">
-          <OpeningEdgeSection />
         </div>
         <div style={{ order: -11 }} className="min-w-0">
           <ChartWorkspace marketData={marketData} />

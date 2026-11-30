@@ -37,7 +37,6 @@ services:
       - CORS_ORIGINS=${PRODUCTION_CORS_ORIGINS:-https://mydailytradesignals.com}
       - REDIRECT_URL=${PRODUCTION_REDIRECT_URL:-https://mydailytradesignals.com/api/auth/callback}
       - LIVE_DEPLOYMENT_MODE=production
-      - LIVE_STATIC_IP=${PRODUCTION_LIVE_STATIC_IP:-159.65.147.167}
       - QUANTUMEDGE_DEPLOYMENT_MODE=production
       - ZERODHA_SHARED_AUTH_FILE=/run/zerodha/credentials.json
       # ✅ CRITICAL FIX: Use container name, not localhost
@@ -53,6 +52,7 @@ services:
       - ./backend/logs:/app/logs
       - order-flow-data:/app/data/order_flow
       - aqte-data:/app/data/aqte
+      - runtime-market-data:/app/data
     depends_on:
       redis:
         condition: service_healthy
@@ -63,23 +63,6 @@ services:
       retries: 3
       start_period: 40s
     command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
-
-  openingedge-api:
-    build:
-      context: ./openingedge
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    environment:
-      - OPENINGEDGE_DB_PATH=/app/data/openingedge.sqlite3
-      - OPENINGEDGE_BACKEND_ENV_FILE=/run/backend/.env
-    volumes:
-      - openingedge-data:/app/data
-      - ${BACKEND_ENV_FILE:-./backend/.env}:/run/backend/.env:ro
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8012/health', timeout=5).close()"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
 
   # Frontend Next.js Server
   frontend:
@@ -96,7 +79,6 @@ services:
       # .env.local is excluded from the image context. Without baked-in public URLs,
       # the frontend uses same-origin API/WebSocket URLs; proxy /api and /ws to backend.
       - NODE_ENV=production
-      - OPENINGEDGE_API_URL=http://openingedge-api:8012
       - BACKEND_API_URL=http://backend:8000
     depends_on:
       - backend
@@ -117,6 +99,6 @@ volumes:
   redis-data:
   order-flow-data:
   aqte-data:
-  openingedge-data:
+  runtime-market-data:
   zerodha-auth-data:
     name: mytrading-zerodha-auth

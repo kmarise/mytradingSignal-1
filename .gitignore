@@ -37,6 +37,10 @@ dist/
 .cache/
 frontend/.env.local
 backend/.env
+backend/data/
+frontend/.env.digitalocean
+backend/.env.digitalocean
+backend/.env.market
 # Environment variables (any file containing secrets)
 .env
 .env.local
@@ -83,5 +87,3 @@ htmlcov/
 *.seed
 *.pid.lock
 .env.example
-
-openingedge/data/

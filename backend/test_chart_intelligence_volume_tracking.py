@@ -1,6 +1,5 @@
 import json
 import asyncio
-import threading
 import time
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -10,20 +9,6 @@ from services.cache import _SHARED_CACHE
 
 
 class ChartLiveRefreshTests(unittest.IsolatedAsyncioTestCase):
-    async def test_dashboard_model_inference_cannot_block_chart_stream_event_loop(self):
-        from services.trading_intelligence_engine import TradingIntelligenceEngine
-        engine = TradingIntelligenceEngine()
-        loop_thread = threading.get_ident()
-
-        def infer(symbol, tick):
-            self.assertNotEqual(threading.get_ident(), loop_thread)
-            self.assertEqual(symbol, "NIFTY")
-            return {"price": tick["price"]}
-
-        with patch.object(engine.cache, "get_market_data", AsyncMock(return_value={"price": 100})), \
-             patch.object(engine, "infer", side_effect=infer):
-            self.assertEqual(await engine.refresh_from_cache("NIFTY"), {"price": 100})
-
     async def test_history_completion_uses_latest_price_not_price_before_slow_fetch(self):
         service = ChartIntelligenceService()
         with patch("services.chart_intelligence_service.SYMBOLS", ["NIFTY"]), \

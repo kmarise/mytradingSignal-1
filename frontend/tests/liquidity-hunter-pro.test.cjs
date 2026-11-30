@@ -26,7 +26,8 @@ test('Liquidity Hunter is mounted at the top of the main application', () => {
   assert.doesNotMatch(page, /dynamic\(\(\) => import\('@\/components\/LiquidityHunterProSection'\)/);
   assert.match(page, /LiquidityHunterProSection marketData=\{marketData\}/);
   const mount = page.indexOf('<LiquidityHunterProSection');
-  assert.ok(mount < page.indexOf('<OpeningEdgeSection'));
+  assert.ok(mount < page.indexOf('<ChartWorkspace'));
+  assert.doesNotMatch(page, /OpeningEdgeSection/);
   assert.doesNotMatch(page, /QuantumEdgeIntradaySection|AutonomiqProSection|AQTESection|InstitutionalWorkspace/);
 });
 
