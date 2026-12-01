@@ -61,10 +61,45 @@ test('Liquidity Hunter never displays an active trade against another selected i
   assert.match(source, /const trade = active\?\.symbol === selected\.symbol \? active : null/);
 });
 
-test('Zerodha badge uses token authentication and does not require closed-market ticks', () => {
-  assert.match(source, /snapshot\.zerodha_authenticated \?\? snapshot\.zerodha_connected/);
-  assert.match(source, /const connected = zerodhaAuthenticated && !!isConnected/);
-  assert.doesNotMatch(source, /snapshot\?\.zerodha_connected && !!isConnected/);
+test('broker feed failures are not hidden by a healthy dashboard connection or strategy reason', () => {
+  const code = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
+    target: ts.ScriptTarget.ES2020, esModuleInterop: true,
+  } }).outputText;
+  for (const [feedConnected, executionError] of [[false, null], [true, 'Broker IP preflight failed']]) {
+    const snapshot = {
+      enabled: true, ready: true, active: null, positions: [], trades: [],
+      zerodha_authenticated: true, zerodha_connected: feedConnected,
+      market_feed_connected: feedConnected, error: executionError,
+      signals: { NIFTY: { status: 'WAIT_BROKER', reason: 'Fresh spot and futures ticks required' } },
+      ai: { last_result: {} }, indices: {},
+    };
+    let firstState = true;
+    const context = {
+      exports: {}, AbortSignal, Intl, Number, Date,
+      require(id) {
+        if (id === 'react') return { ...React, useState(initial) {
+          if (firstState) { firstState = false; return React.useState(snapshot); }
+          return React.useState(initial);
+        } };
+        if (id === './LiquidityHunterProSection.module.css') {
+          return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
+        }
+        if (id === '@/lib/api-config') return { API_CONFIG: {} };
+        if (id === '@/lib/visitor-id') return { getOrCreateVisitorId: () => 'device' };
+        return require(id);
+      },
+    };
+    vm.runInNewContext(code, context);
+    const html = renderToStaticMarkup(React.createElement(context.exports.default, {
+      isConnected: true,
+    }));
+    if (!feedConnected) {
+      assert.match(html, /Zerodha Offline/);
+      assert.doesNotMatch(html, /Zerodha Connected/);
+    }
+    if (executionError) assert.ok(html.includes(`role="alert" class="error">Execution blocked: ${executionError}`));
+  }
 });
 
 test('risk and daily limits have persisted authenticated save controls', () => {

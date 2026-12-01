@@ -818,6 +818,55 @@ class QuantumEdgeControlTests(unittest.TestCase):
         self.assertTrue(status["zerodha_authenticated"])
         self.assertFalse(status["market_feed_connected"])
 
+    def test_broker_wait_reason_overrides_unrelated_strategy_reason(self):
+        from services.auth_state_machine import AuthStateManager
+
+        self.live.state["quantumedge"]["enabled"] = True
+        normal = pytz.timezone("Asia/Kolkata").localize(datetime(2026, 3, 10, 10, 0)).timestamp()
+        for authenticated, feed_connected, reason in (
+            (False, True, "Zerodha authentication is unavailable"),
+            (True, False, "Zerodha market feed is unavailable"),
+        ):
+            with self.subTest(authenticated=authenticated, feed_connected=feed_connected):
+                self.live.market.feed_connected = feed_connected
+                self.live.quantumedge_candidate = mock.Mock(return_value={
+                    "decision": "WAIT", "reason": "Fresh spot and futures ticks required",
+                })
+                with mock.patch("services.aqte_live.time.time", return_value=normal), \
+                     mock.patch.object(AuthStateManager, "is_authenticated",
+                                       new_callable=mock.PropertyMock, return_value=authenticated):
+                    signal = self.live.quantumedge_status()["signals"]["NIFTY"]
+                self.assertEqual(signal["status"], "WAIT_BROKER")
+                self.assertEqual(signal["reason"], reason)
+
+    def test_approved_setup_distinguishes_session_arming_from_broker_connectivity(self):
+        from services.auth_state_machine import AuthStateManager
+
+        self.live.state["quantumedge"]["enabled"] = True
+        self.live.quantumedge_candidate = mock.Mock(side_effect=lambda symbol, busy: {
+            "decision": "BUY CE", "setup_key": "setup", "reason": "Qualified setup",
+        })
+        self.live.quantumedge.last_result["NIFTY"] = {"setup_key": "setup", "state": "APPROVED"}
+        normal = pytz.timezone("Asia/Kolkata").localize(datetime(2026, 3, 10, 10, 0)).timestamp()
+        for armed_day, error, expected_status, expected_reason in (
+            (None, None, "WAIT_ARMING", "Broker preflight and session arming pending"),
+            ("2026-03-09", None, "WAIT_ARMING", "Broker preflight and session arming pending"),
+            (None, "Outbound IP verification unavailable", "WAIT_ARMING",
+             "Outbound IP verification unavailable"),
+            ("2026-03-10", None, "AI_APPROVED", "Qualified setup"),
+        ):
+            with self.subTest(armed_day=armed_day, error=error):
+                self.live.state["armed_day"] = armed_day
+                self.live.state["quantumedge"]["error"] = error
+                with mock.patch("services.aqte_live.time.time", return_value=normal), \
+                     mock.patch.object(AuthStateManager, "is_authenticated",
+                                       new_callable=mock.PropertyMock, return_value=True):
+                    status = self.live.quantumedge_status()
+                signal = status["signals"]["NIFTY"]
+                self.assertEqual(signal["status"], expected_status)
+                self.assertEqual(signal["reason"], expected_reason)
+                self.assertTrue(status["zerodha_connected"])
+
     def test_status_exposes_explicit_wait_states_and_holiday_blocks_entries(self):
         self.live.state["quantumedge"]["enabled"] = False
         self.live.quantumedge_candidate = mock.Mock(return_value={

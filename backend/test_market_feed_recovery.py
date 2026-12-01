@@ -20,6 +20,41 @@ def feed():
 
 
 class MarketFeedRecoveryTests(unittest.TestCase):
+    def test_connection_preparation_retries_after_exception_without_another_socket_event(self):
+        service = feed()
+        service._is_connected = True
+        generation = service._connection_generation
+        service._prepare_request = (service.kws, generation)
+        service._load_connection_context = Mock(side_effect=[RuntimeError("temporary failure"), True])
+        with patch("services.aqte_service.get_aqte_service"), \
+                patch.object(market_feed.asyncio, "sleep", new_callable=AsyncMock) as sleep, \
+                self.assertLogs("services.market_feed", level="ERROR"):
+            asyncio.run(service._prepare_connection())
+
+        self.assertEqual(service._load_connection_context.call_count, 2)
+        sleep.assert_awaited_once_with(60)
+        self.assertIsNone(service._prepare_request)
+
+    def test_failed_preparation_does_not_retry_a_disconnected_socket(self):
+        service = feed()
+        service._is_connected = True
+        service._prepare_request = (service.kws, service._connection_generation)
+        service._load_connection_context = Mock(side_effect=RuntimeError("temporary failure"))
+
+        async def disconnect(_):
+            service._is_connected = False
+            service._connection_generation += 1
+
+        with patch("services.aqte_service.get_aqte_service"), \
+                patch.object(market_feed.asyncio, "sleep", new_callable=AsyncMock,
+                             side_effect=disconnect) as sleep, \
+                self.assertLogs("services.market_feed", level="ERROR"):
+            asyncio.run(service._prepare_connection())
+
+        service._load_connection_context.assert_called_once()
+        sleep.assert_awaited_once_with(60)
+        self.assertIsNone(service._prepare_request)
+
     def test_dashboard_queue_drain_processes_more_than_three_ticks(self):
         service = feed()
         service._tick_queue = market_feed.Queue()

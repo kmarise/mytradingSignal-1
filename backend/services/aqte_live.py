@@ -2007,10 +2007,10 @@ class AQTELiveService:
                     signal["status"] = "WAIT_DISABLED"
                 elif not auth_connected:
                     signal["status"] = "WAIT_BROKER"
-                    signal.setdefault("reason", "Zerodha authentication is unavailable")
+                    signal["reason"] = "Zerodha authentication is unavailable"
                 elif not market_feed_connected:
                     signal["status"] = "WAIT_BROKER"
-                    signal.setdefault("reason", "Zerodha market feed is unavailable")
+                    signal["reason"] = "Zerodha market feed is unavailable"
                 elif signal.get("decision") not in ("BUY CE", "BUY PE"):
                     signal["status"] = "WAIT_SIGNAL"
                 elif budget_reason:
@@ -2031,7 +2031,9 @@ class AQTELiveService:
                         signal.update(status="ENTRY_BLOCKED", reason=slot_reason)
                     else:
                         signal["status"] = ("AI_APPROVED" if self.state["armed_day"] == day(now)
-                                            else "WAIT_BROKER")
+                                            else "WAIT_ARMING")
+                        if signal["status"] == "WAIT_ARMING":
+                            signal["reason"] = cfg.get("error") or "Broker preflight and session arming pending"
             trades = [copy.deepcopy(trade) for trade in self.state["trades"]
                       if trade.get("owner") == "QUANTUMEDGE" and day(trade["entry_at"]) == day(now)]
             entries = [entry for entry in self.state["daily_entries"]

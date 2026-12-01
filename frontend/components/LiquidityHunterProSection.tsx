@@ -310,10 +310,7 @@ export default function LiquidityHunterProSection({ marketData, isConnected }: {
   const profitPercent = entry != null && ltp != null && entry > 0 ? (ltp - entry) / entry * 100 : null;
   const risk = trade && Number.isFinite(entry) && entry != null ? Math.max(0, (entry - trade.stop) * trade.quantity) : signal?.risk ?? null;
   const reward = trade && Number.isFinite(entry) && entry != null ? Math.max(0, (trade.target - entry) * trade.quantity) : null;
-  const zerodhaAuthenticated = snapshot
-    ? snapshot.zerodha_authenticated ?? snapshot.zerodha_connected
-    : false;
-  const connected = zerodhaAuthenticated && !!isConnected;
+  const connected = !!snapshot?.zerodha_connected && !!isConnected;
   const aiEnabled = !!snapshot?.enabled;
   const time = new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
@@ -346,6 +343,7 @@ export default function LiquidityHunterProSection({ marketData, isConnected }: {
     </header>
 
     {error && <div role="alert" className={styles.error}>{error}</div>}
+    {snapshot?.error && <div role="alert" className={styles.error}>Execution blocked: {snapshot.error}</div>}
     {streamError && <div role="alert" className={styles.error}>Live position quotes: {streamError} Retrying; showing status quotes.</div>}
 
     <div className={styles.summaryGrid}>

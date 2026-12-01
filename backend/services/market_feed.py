@@ -1064,16 +1064,17 @@ class MarketFeedService:
         while self._prepare_request is not None:
             ws, generation = self._prepare_request
             self._prepare_request = None
+            ready = False
             try:
                 from services.aqte_service import get_aqte_service
                 with get_aqte_service().metrics.measure("preparation.connection_context"):
                     ready = await asyncio.to_thread(self._load_connection_context, ws, generation)
-                if not ready and generation == self._connection_generation and self._is_connected:
-                    await asyncio.sleep(60)
-                    if generation == self._connection_generation and self._is_connected and self._prepare_request is None:
-                        self._prepare_request = (ws, generation)
             except Exception:
                 logger.exception("Shared Kite connection preparation failed; readiness remains incomplete")
+            if not ready and generation == self._connection_generation and self._is_connected:
+                await asyncio.sleep(60)
+                if generation == self._connection_generation and self._is_connected and self._prepare_request is None:
+                    self._prepare_request = (ws, generation)
 
     def _load_connection_context(self, ws, generation):
         # Fetch real previous close prices using KiteConnect

@@ -50,17 +50,17 @@ fi
 
 if enabled LIVE_TRADE_ENABLED; then
     if [ -n "$(setting FORCE_OUTBOUND_IPV4)" ] && ! enabled FORCE_OUTBOUND_IPV4; then
-        warn "FORCE_OUTBOUND_IPV4 is not true; Auto Trade ON preflight will be refused"
+        fail "FORCE_OUTBOUND_IPV4 is not true; Auto Trade ON preflight will be refused"
     fi
     # docker-compose.prod.yml always forces production mode.
     expected="$(setting LIVE_STATIC_IP)"
     actual="$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)"
     if [ -z "$expected" ]; then
-        warn "LIVE_STATIC_IP is not set; the server IP cannot be verified"
+        fail "LIVE_STATIC_IP is not set; the server IP cannot be verified"
     elif [ -z "$actual" ]; then
-        warn "Could not read this server's outbound IPv4; verify it before market hours"
+        fail "Could not read this server's outbound IPv4; verify it before market hours"
     elif [ "$actual" != "$expected" ]; then
-        warn "Outbound IPv4 $actual does not match LIVE_STATIC_IP $expected; Auto Trade ON will be refused"
+        fail "Outbound IPv4 $actual does not match LIVE_STATIC_IP $expected; Auto Trade ON will be refused"
     else
         echo "AQTE static IP matches this server's outbound IPv4 ($actual); it must also be in the Kite IP whitelist."
     fi
